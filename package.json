@@ -35,7 +35,7 @@
     "@semantic-release/git": "^11.0.1",
     "@semantic-release/github": "^12.0.2",
     "@semantic-release/npm": "^13.1.2",
-    "@semantic-release/release-notes-generator": "^14.1.0",
+    "@semantic-release/release-notes-generator": "^15.0.1",
     "@testcontainers/rabbitmq": "^12.1.0",
     "conventional-changelog-conventionalcommits": "^8.0.0",
     "expect": "^30.5.2",
