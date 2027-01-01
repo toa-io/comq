@@ -511,6 +511,10 @@ the pool until the issue is resolved. Pending messages meeting these conditions 
 remaining shards in the pool. If no shards are available, `send` / `publish` / `request` wait until a shard's
 connection is re-established.
 
+A message refused by its broker (`basic.nack`) is published again after a delay, and its shard stays in the pool.
+RabbitMQ refuses an event when a queue bound to its exchange is deleted at that moment, as the exclusive queue of a
+leaving subscriber is. Other subscribers may then receive that event more than once.
+
 Incoming messages are consumed from all shards.
 
 A Reply goes back through the shard its Request arrived on, while that shard is reachable. When a
