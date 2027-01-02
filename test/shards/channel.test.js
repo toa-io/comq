@@ -726,6 +726,28 @@ it('should not throw on recovery (if the "bench" is empty)', async () => {
   expect(emit).not.toThrow()
 })
 
+it('should publish again through a shard whose broker refused the message', async () => {
+  const connection = mock.connection()
+
+  channel = await create([connection], type)
+
+  const chan = await connection.createChannel.mock.results[0].value
+  const exchange = generate()
+  const buffer = randomBytes(8)
+  const paused = jest.fn()
+
+  channel.diagnose('pause', paused)
+
+  chan.publish.mockImplementationOnce(async () => { throw new Error('message nacked') })
+
+  // nothing recovers the shard meanwhile, as nothing is wrong with it
+  await channel.publish(exchange, buffer)
+  await channel.publish(exchange, buffer)
+
+  expect(chan.publish).toHaveBeenCalledTimes(3) // refused, published again, and the next one
+  expect(paused).not.toHaveBeenCalled()
+})
+
 it('should remove channel with back pressure from the pool', async () => {
   channel = await create(connections, type)
 

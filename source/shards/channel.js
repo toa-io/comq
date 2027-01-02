@@ -2,6 +2,7 @@
 
 const { Promex } = require('../promex')
 const { RETRY_PREFIX } = require('../channel')
+const { retry } = require('../retry')
 const events = require('../events')
 const emitter = require('../emitter')
 
@@ -683,10 +684,24 @@ class Channel {
    * Publishes through a shard chosen at random, or through the one preferred while it is
    * reachable, and fails over to another when that one fails.
    *
+   * A message the broker has refused is published again, after a while. RabbitMQ refuses one when
+   * a queue it was routed to goes away before taking it, which is what a subscriber that leaves
+   * does to an Event published at that moment. Nothing is wrong with the shard, so it stays in the
+   * pool: it has nothing to recover from, and would never be put back.
+   *
    * @param {(channel: comq.Channel) => void} fn
    * @param {{ via?: (index: number) => void, prefer?: number }} [route]
    */
   async #one (fn, route = {}) {
+    return await retry((again) => this.#through(fn, route, again), REFUSAL)
+  }
+
+  /**
+   * @param {(channel: comq.Channel) => void} fn
+   * @param {{ via?: (index: number) => void, prefer?: number }} route
+   * @param {symbol} again what is returned when the broker has refused the message
+   */
+  async #through (fn, route, again) {
     // capture before the check: recover may replace `#recovery` in between
     const waiting = this.#recovery
     const pool = this.#reachable()
@@ -700,7 +715,7 @@ class Channel {
     if (preferred === undefined && pool.length === 0) {
       await waiting
 
-      return this.#one(fn, route)
+      return this.#through(fn, route, again)
     }
 
     const channel = preferred ?? pool[Math.floor(Math.random() * pool.length)]
@@ -710,10 +725,12 @@ class Channel {
 
     try {
       return await fn(channel)
-    } catch {
+    } catch (exception) {
+      if (exception?.message === NACKED) return again
+
       this.#remove(channel)
 
-      return this.#one(fn, route)
+      return this.#through(fn, route, again)
     }
   }
 }
@@ -749,6 +766,12 @@ const RETURN = 'return'
 const REMOVE = 'remove'
 const RETURN_HEADER = 'x-return'
 const LOST = 'lost'
+
+/** What amqplib rejects a publication with when the broker answers it with `basic.nack`. */
+const NACKED = 'message nacked'
+
+/** The waits between publications of a message the broker refuses. */
+const REFUSAL = { base: 50 }
 
 /** A returned message published on another shard, which is where it can be lost from now on. */
 const REROUTE = 'reroute'
